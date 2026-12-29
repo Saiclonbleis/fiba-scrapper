@@ -56,7 +56,7 @@ class InjuryAlert(BaseModel):
     probabilidad_ausencia: int = Field(
         description="100 si está confirmado afuera/cortado, 75 si es Doubtful/muy difícil, 50 si es Questionable/duda, 0 si regresa."
     )
-    tier_fuente: Literal[1, 2, 3] = Field(
+    tier_fuente: int = Field(
         description="1 si cita parte médico oficial o comunicado del club, 2 si es medio especializado, 3 si es rumor."
     )
     resumen_corto: str = Field(description="Resumen de 1 línea en español con el dato clave para pricing.")
@@ -105,7 +105,6 @@ def load_seen() -> list[str]:
     return []
 
 def save_seen(seen_list: list[str]) -> None:
-    # Mantiene solo los últimos MAX_SEEN_ITEMS hashes
     SEEN_FILE.write_text(json.dumps(seen_list[-MAX_SEEN_ITEMS:], indent=2), encoding="utf-8")
 
 def matches_keywords(text: str) -> bool:
