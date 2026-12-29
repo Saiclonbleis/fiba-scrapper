@@ -1,0 +1,43 @@
+name: FIBA Injury Scraper
+
+on:
+  schedule:
+    # Corre cada 15 minutos, 24/7.
+    # Tip: si usás repo PRIVADO y querés ahorrar minutos gratis de GitHub Actions,
+    # cambialo a '*/15 11-23,0-2 * * *' (08:00 a 23:00 hora Argentina).
+    - cron: "*/15 * * * *"
+  workflow_dispatch: # Permite correrlo a mano desde la pestaña Actions
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run FIBA scraper
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python fiba_injury_scraper.py
+
+      - name: Commit updated state and alerts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add seen_news.json fiba_alerts.jsonl 2>/dev/null || true
+          git diff --staged --quiet || (git commit -m "chore: update seen news and alerts" && git push)
