@@ -1,0 +1,691 @@
+import json
+import math
+import os
+import re
+import time
+import unicodedata
+from pathlib import Path
+from statistics import median
+import httpx
+from dotenv import load_dotenv
+from py_clob_client.client import ClobClient
+
+load_dotenv()
+
+# ==========================================
+# CONFIGURACIÓN DE MERCADOS Y REGLAS BET365
+# ==========================================
+HOST = "https://clob.polymarket.com"
+GAMMA_API = "https://gamma-api.polymarket.com/events"
+ODDS_API_BASE = "https://api.the-odds-api.com/v4"
+CHAIN_ID = 137
+
+TARGET_LEAGUES = ("eurocup", "euroleague")
+ODDS_API_SPORT_KEYS = ("basketball_euroleague",)
+
+# Tags/slugs excluidos explícitamente para evitar cruces con ligas domésticas, ABA o NCAA
+EXCLUDED_LEAGUE_MARKERS = (
+    "ncaab", "ncaa", "cbb", "college",
+    "aba-league", "aba", "adriatic",
+    "nba", "wnba", "gleague",
+    "acb", "liga-endesa", "bsl", "lba", "bbl", "lnb", "pro-a", "vtb", "kbl", "nbl",
+    "euroleague-women", "eurocup-women", "women", "femenina",
+)
+
+DEFAULT_EV_MIN = 0.03          # +3.0% EV mínimo exigido en Bet365
+DEFAULT_KELLY_FRACTION = 0.20  # Kelly fraccional conservador (0.20x)
+MIN_EDGE_PP = 2.0              # Filtro No-Bet: salto mínimo de 2.0 puntos porcentuales
+MAX_CLOB_SPREAD_FOR_MID = 0.18 # Respaldo con Gamma si el spread supera 18 cts
+EU_ODDS_CACHE_TTL = 1200       # 20 minutos de caché para cuidar los 500 créditos/mes
+
+SHARP_BOOK_KEYS = ("pinnacle", "betfair_ex_eu", "betfair")
+EU_BOOK_LABELS = {
+    "pinnacle": "Pinnacle",
+    "betfair_ex_eu": "Betfair",
+    "betfair": "Betfair",
+    "unibet_eu": "Unibet",
+    "unibet": "Unibet",
+    "betsson": "Betsson",
+    "onexbet": "1xBet",
+    "betclic": "Betclic",
+    "marathonbet": "Marathon",
+    "williamhill": "WilliamHill",
+    "bwin": "Bwin",
+}
+
+BASE_DIR = Path(__file__).parent
+ALERTS_LOG_FILE = BASE_DIR / "bet365_alerts_log.json"
+EU_CACHE_FILE = BASE_DIR / "eu_odds_cache.json"
+
+# Diccionario canónico para emparejar nombres entre Polymarket y Casas Europeas
+CANONICAL_CLUBS = {
+    # Euroliga 2026-27
+    "real madrid": ["real madrid"],
+    "barcelona": ["barcelona", "fc barcelona"],
+    "baskonia": ["baskonia", "saski baskonia", "cazoo baskonia"],
+    "olympiacos": ["olympiacos", "olympiacos piraeus"],
+    "panathinaikos": ["panathinaikos", "panathinaikos aktor"],
+    "fenerbahce": ["fenerbahce", "fenerbahce beko"],
+    "anadolu efes": ["anadolu efes", "efes"],
+    "monaco": ["monaco", "as monaco"],
+    "paris basketball": ["paris basketball"],
+    "asvel": ["asvel", "ldlc asvel", "villeurbanne"],
+    "maccabi tel aviv": ["maccabi", "maccabi tel aviv"],
+    "partizan": ["partizan", "kk partizan"],
+    "crvena zvezda": ["crvena zvezda", "red star", "zvezda"],
+    "virtus bologna": ["virtus", "virtus bologna", "virtus segafredo"],
+    "olimpia milano": ["olimpia milano", "milano", "milan", "ea7 emporio armani"],
+    "zalgiris": ["zalgiris", "zalgiris kaunas"],
+    "bayern munich": ["bayern", "bayern munich", "fc bayern"],
+    "dubai basketball": ["dubai", "dubai basketball"],
+    "valencia basket": ["valencia", "valencia basket"],
+    "hapoel tel aviv": ["hapoel tel aviv"],
+    "besiktas": ["besiktas"],
+    # EuroCup 2026-27
+    "alba berlin": ["alba berlin"],
+    "bahcesehir": ["bahcesehir", "bahcesehir koleji"],
+    "hapoel jerusalem": ["hapoel jerusalem"],
+    "gran canaria": ["gran canaria", "dreamland gran canaria"],
+    "joventut badalona": ["joventut", "badalona", "joventut badalona"],
+    "turk telekom": ["turk telekom"],
+    "cedevita olimpija": ["cedevita", "cedevita olimpija"],
+    "buducnost": ["buducnost", "buducnost podgorica", "buducnost voli"],
+    "jl bourg": ["jl bourg", "bourg"],
+    "ulm": ["ratiopharm ulm", "ulm"],
+    "trento": ["trento", "aquila basket trento", "dolomiti energia trento"],
+    "cluj-napoca": ["cluj", "cluj-napoca", "u-bt cluj"],
+    "venezia": ["venezia", "reyer venezia", "umana reyer venezia"],
+    "lietkabelis": ["lietkabelis"],
+    "aris": ["aris", "aris thessaloniki"],
+    "hamburg": ["hamburg", "hamburg towers"],
+    "rostock seawolves": ["rostock", "rostock seawolves"],
+    "derthona basket": ["derthona", "baglietto derthona", "derthona basket"],
+    "paok": ["paok", "paok bc"],
+    "tenerife": ["tenerife", "la laguna tenerife", "cb canarias"],
+    "london lions": ["london lions"],
+    "manresa": ["manresa", "basquet manresa"],
+    "burgos": ["burgos", "san pablo burgos"],
+    "napoli": ["napoli", "basket napoli"],
+    "le mans": ["le mans"],
+    "chemnitz": ["chemnitz", "niners chemnitz"],
+    "skyliners frankfurt": ["frankfurt", "skyliners"],
+    "tofas": ["tofas", "tofas bursa"],
+    "bosna": ["bosna", "bosna bh telecom"],
+    "neptunas": ["neptunas"],
+    "slask wroclaw": ["slask", "wroclaw"],
+    "siauliai": ["siauliai"],
+    "rigas zelli": ["rigas zelli"],
+    "balkan botevgrad": ["balkan", "botevgrad"],
+    "bc roma": ["bc roma"],
+    "maxima roma": ["maxima roma"],
+}
+
+
+def _norm(text: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text or "")
+    clean = "".join(c for c in nfkd if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", clean).strip().lower()
+
+
+def canonical_club(name: str) -> str:
+    n = _norm(name)
+    for canon, aliases in CANONICAL_CLUBS.items():
+        for a in aliases:
+            if re.search(rf"\b{re.escape(a)}\b", n):
+                return canon
+    return n
+
+
+# ==========================================
+# REGISTRO LOCAL DE ALERTAS (ESQUEMA CLV)
+# ==========================================
+def load_alerts_log() -> list[dict]:
+    if not ALERTS_LOG_FILE.exists():
+        return []
+    try:
+        data = json.loads(ALERTS_LOG_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def save_alert_log(entry: dict) -> None:
+    entries = load_alerts_log()
+    entries.append(entry)
+    ALERTS_LOG_FILE.write_text(json.dumps(entries, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+# ==========================================
+# CONEXIÓN DE SOLO LECTURA A POLYMARKET CLOB
+# ==========================================
+def init_client() -> ClobClient:
+    private_key = os.getenv("POLY_PRIVATE_KEY", "").strip()
+    funder = os.getenv("POLY_FUNDER", "").strip()
+    sig_type = int(os.getenv("POLY_SIGNATURE_TYPE", "1"))
+
+    if private_key:
+        return ClobClient(
+            HOST,
+            key=private_key,
+            chain_id=CHAIN_ID,
+            signature_type=sig_type,
+            funder=funder or None,
+        )
+    return ClobClient(HOST)
+
+
+def get_book_snapshot(client: ClobClient, token_id: str) -> dict:
+    book = client.get_order_book(token_id)
+    best_bid = max((float(x.price) for x in book.bids), default=0.0)
+    best_ask = min((float(x.price) for x in book.asks), default=1.0)
+    spread = round(best_ask - best_bid, 4)
+    mid = round((best_bid + best_ask) / 2.0, 4)
+    return {
+        "best_bid": best_bid,
+        "best_ask": best_ask,
+        "mid": mid,
+        "spread": spread,
+    }
+
+
+# ==========================================
+# CÁLCULO DE CUOTA JUSTA, MÍNIMA Y KELLY (BET365)
+# ==========================================
+def calc_bet365_pricing(
+    fair_prob: float,
+    ev_min: float = DEFAULT_EV_MIN,
+    kelly_fraction: float = DEFAULT_KELLY_FRACTION,
+    offered_odds: float | None = None,
+) -> dict:
+    p = min(max(float(fair_prob), 0.01), 0.99)
+    cuota_justa = round(1.0 / p, 2)
+    cuota_minima = math.ceil(((1.0 + ev_min) / p) * 100) / 100.0
+
+    full_kelly_at_min = ev_min / max(cuota_minima - 1.0, 0.01)
+    kelly_pct_at_min = round(kelly_fraction * full_kelly_at_min * 100, 2)
+
+    result = {
+        "fair_prob": round(p, 4),
+        "cuota_justa": cuota_justa,
+        "cuota_minima": cuota_minima,
+        "ev_min": ev_min,
+        "kelly_pct_at_min": kelly_pct_at_min,
+    }
+
+    if offered_odds is not None and offered_odds > 1.0:
+        ev_real = (p * offered_odds) - 1.0
+        full_kelly_real = max(ev_real, 0.0) / (offered_odds - 1.0)
+        kelly_pct_real = round(kelly_fraction * full_kelly_real * 100, 2)
+        playable = (offered_odds >= cuota_minima) and (ev_real >= ev_min)
+        result.update({
+            "offered_odds": round(offered_odds, 2),
+            "ev_real": round(ev_real, 4),
+            "kelly_pct_real": kelly_pct_real,
+            "decision": "JUGADA" if playable else "PASS",
+        })
+
+    return result
+
+
+# ==========================================
+# LECTURA DE CASAS EUROPEAS (THE ODDS API)
+# ==========================================
+def _discover_eu_sport_keys(api_key: str) -> list[str]:
+    keys = list(ODDS_API_SPORT_KEYS)
+    try:
+        resp = httpx.get(f"{ODDS_API_BASE}/sports", params={"apiKey": api_key}, timeout=12)
+        if resp.status_code == 200:
+            for s in resp.json():
+                sk = str(s.get("key") or "").lower()
+                if s.get("active") and ("euroleague" in sk or "eurocup" in sk) and "women" not in sk and sk not in keys:
+                    keys.append(sk)
+    except Exception:
+        pass
+    return keys
+
+
+def fetch_european_odds(force_refresh: bool = False) -> dict:
+    api_key = os.getenv("ODDS_API_KEY", "").strip()
+    if not api_key:
+        return {"events": [], "remaining": None, "from_cache": False, "enabled": False}
+
+    if not force_refresh and EU_CACHE_FILE.exists():
+        try:
+            cached = json.loads(EU_CACHE_FILE.read_text(encoding="utf-8"))
+            if time.time() - cached.get("fetched_at", 0) < EU_ODDS_CACHE_TTL:
+                return {
+                    "events": cached.get("events", []),
+                    "remaining": cached.get("remaining"),
+                    "from_cache": True,
+                    "enabled": True,
+                }
+        except Exception:
+            pass
+
+    sport_keys = _discover_eu_sport_keys(api_key)
+    parsed_events = []
+    remaining_credits = None
+
+    for sk in sport_keys:
+        try:
+            resp = httpx.get(
+                f"{ODDS_API_BASE}/sports/{sk}/odds",
+                params={
+                    "apiKey": api_key,
+                    "regions": "eu",
+                    "markets": "h2h",
+                    "oddsFormat": "decimal",
+                },
+                timeout=15,
+            )
+            if "x-requests-remaining" in resp.headers:
+                remaining_credits = resp.headers["x-requests-remaining"]
+            if resp.status_code != 200:
+                print(f"[ODDS API WARN] {sk} -> HTTP {resp.status_code}: {resp.text[:120]}")
+                continue
+
+            league_label = "EuroCup" if "eurocup" in sk else "Euroliga"
+            for ev in resp.json():
+                home_name = ev.get("home_team", "")
+                away_name = ev.get("away_team", "")
+                home_canon = canonical_club(home_name)
+                away_canon = canonical_club(away_name)
+
+                books_data = {}
+                for bm in ev.get("bookmakers") or []:
+                    b_key = str(bm.get("key") or "").lower()
+                    b_title = EU_BOOK_LABELS.get(b_key, bm.get("title") or b_key)
+                    h2h_mkt = next((m for m in (bm.get("markets") or []) if m.get("key") == "h2h"), None)
+                    if not h2h_mkt:
+                        continue
+
+                    odds_map = {}
+                    for out in h2h_mkt.get("outcomes") or []:
+                        c_team = canonical_club(out.get("name", ""))
+                        try:
+                            price = float(out.get("price", 0))
+                        except (ValueError, TypeError):
+                            price = 0.0
+                        if price > 1.0:
+                            odds_map[c_team] = price
+
+                    if home_canon in odds_map and away_canon in odds_map:
+                        o_h = odds_map[home_canon]
+                        o_a = odds_map[away_canon]
+                        q_h, q_a = 1.0 / o_h, 1.0 / o_a
+                        vig_sum = q_h + q_a
+                        books_data[b_key] = {
+                            "key": b_key,
+                            "title": b_title,
+                            "home_odds": round(o_h, 2),
+                            "away_odds": round(o_a, 2),
+                            "home_novig": round(q_h / vig_sum, 4),
+                            "away_novig": round(q_a / vig_sum, 4),
+                        }
+
+                if books_data:
+                    parsed_events.append({
+                        "league": league_label,
+                        "commence_time": ev.get("commence_time", ""),
+                        "home_team": home_name,
+                        "away_team": away_name,
+                        "home_canon": home_canon,
+                        "away_canon": away_canon,
+                        "books": books_data,
+                    })
+        except Exception as e:
+            print(f"[ODDS API WARN] Error leyendo {sk}: {e}")
+
+    try:
+        EU_CACHE_FILE.write_text(
+            json.dumps(
+                {"fetched_at": time.time(), "remaining": remaining_credits, "events": parsed_events},
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+    return {
+        "events": parsed_events,
+        "remaining": remaining_credits,
+        "from_cache": False,
+        "enabled": True,
+    }
+
+
+# ==========================================
+# ESCÁNER ESTRICTO DE POLYMARKET (SOLO EUROCUP / EUROLIGA)
+# ==========================================
+def _parse_json_field(value) -> list:
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return []
+    return []
+
+
+def _is_moneyline_market(mkt: dict, outcomes: list) -> bool:
+    sports_type = str(mkt.get("sportsMarketType") or "").strip().lower()
+    if sports_type:
+        return sports_type == "moneyline"
+    if mkt.get("line") is not None:
+        return False
+    outcomes_lower = {str(o).strip().lower() for o in outcomes}
+    if outcomes_lower in ({"over", "under"}, {"yes", "no"}):
+        return False
+    q = str(mkt.get("question") or "").lower()
+    non_ml = (
+        "spread", "o/u", "over/under", "total",
+        "1h ", "2h ", "1q ", "2q ", "3q ", "4q ",
+        "first half", "second half", "quarter",
+        "points", "rebounds", "assists", "threes", "3-pointers",
+        "steals", "blocks", "double-double", "triple-double",
+        "(-", "(+",
+    )
+    return not any(k in q for k in non_ml)
+
+
+def _extract_event_tags(ev: dict) -> set[str]:
+    tags = set()
+    for t in ev.get("tags") or []:
+        if isinstance(t, dict) and t.get("slug"):
+            tags.add(str(t["slug"]).lower())
+    if ev.get("seriesSlug"):
+        tags.add(str(ev["seriesSlug"]).lower())
+    for s in ev.get("series") or []:
+        if isinstance(s, dict) and s.get("slug"):
+            tags.add(str(s["slug"]).lower())
+    return tags
+
+
+def _classify_event_league(ev: dict) -> str | None:
+    """
+    Clasifica estrictamente por metadata oficial de Polymarket (slug/tags/series).
+    Descarta NCAAB, ABA League, NBA y cualquier liga doméstica.
+    """
+    slug = str(ev.get("slug") or "").lower()
+    title = str(ev.get("title") or "").lower()
+    tags = _extract_event_tags(ev)
+
+    # 1. Bloqueo explícito de otras competiciones (NCAAB, ABA League, NBA, domésticas)
+    for ex in EXCLUDED_LEAGUE_MARKERS:
+        if ex in tags or re.search(rf"(^|[-_ ]){re.escape(ex)}($|[-_ ])", slug) or re.search(rf"\b{re.escape(ex)}\b", title):
+            return None
+
+    # 2. Detección oficial de EuroCup
+    if "eurocup" in tags or "eurocup" in slug or slug.startswith("ec-") or "eurocup" in title:
+        return "EuroCup"
+
+    # 3. Detección oficial de Euroliga
+    if "euroleague" in tags or "euroleague" in slug or slug.startswith("el-") or "euroleague" in title:
+        return "Euroliga"
+
+    return None
+
+
+def _fetch_polymarket_events(only_target_leagues: bool) -> list[dict]:
+    queries = []
+    if only_target_leagues and TARGET_LEAGUES:
+        for lg in TARGET_LEAGUES:
+            queries.append({"active": "true", "closed": "false", "tag_slug": lg, "limit": 100, "offset": 0})
+    for off in (0, 100, 200, 300):
+        queries.append({"active": "true", "closed": "false", "tag_slug": "basketball", "limit": 100, "offset": off})
+
+    seen_ids = set()
+    all_events = []
+    for q in queries:
+        try:
+            resp = httpx.get(GAMMA_API, params=q, timeout=15)
+            resp.raise_for_status()
+            batch = resp.json()
+            if not batch:
+                continue
+            for ev in batch:
+                ev_key = str(ev.get("id") or ev.get("slug") or "")
+                if ev_key and ev_key not in seen_ids:
+                    seen_ids.add(ev_key)
+                    all_events.append(ev)
+        except Exception as e:
+            print(f"[WARN] Error consultando Gamma API ({q}): {e}")
+    return all_events
+
+
+def _fetch_polymarket_matches(client: ClobClient, only_target_leagues: bool) -> list[dict]:
+    events = _fetch_polymarket_events(only_target_leagues=only_target_leagues)
+    matches = []
+
+    for ev in events:
+        title = ev.get("title", "Sin título")
+        slug = str(ev.get("slug") or "").lower()
+
+        if any(w in title.lower() for w in ("champion", "winner", "rookie", "draft", "playoffs", "play-in", "next team", "mvp")):
+            continue
+
+        league_label = _classify_event_league(ev)
+        if only_target_leagues:
+            if not league_label or league_label.lower().replace("euroliga", "euroleague") not in TARGET_LEAGUES:
+                continue
+        else:
+            league_label = league_label or (slug.split("-")[0].upper() if slug else "Básquet")
+
+        for mkt in ev.get("markets", []):
+            if mkt.get("closed") or not mkt.get("active", True):
+                continue
+
+            outcomes = _parse_json_field(mkt.get("outcomes"))
+            token_ids = _parse_json_field(mkt.get("clobTokenIds"))
+            gamma_prices = _parse_json_field(mkt.get("outcomePrices"))
+
+            if len(outcomes) != 2 or len(token_ids) != 2:
+                continue
+            if not _is_moneyline_market(mkt, outcomes):
+                continue
+
+            sides_raw = []
+            valid = True
+            for idx, (outcome, tid) in enumerate(zip(outcomes, token_ids)):
+                try:
+                    snap = get_book_snapshot(client, tid)
+                except Exception:
+                    snap = {"best_bid": 0.0, "best_ask": 1.0, "mid": 0.5, "spread": 1.0}
+
+                gamma_p = None
+                if len(gamma_prices) == 2:
+                    try:
+                        gamma_p = float(gamma_prices[idx])
+                    except (ValueError, TypeError):
+                        gamma_p = None
+
+                if snap["spread"] <= MAX_CLOB_SPREAD_FOR_MID and 0.02 < snap["best_ask"] < 0.98:
+                    ref_prob_raw = snap["mid"]
+                elif gamma_p is not None and 0.02 < gamma_p < 0.98:
+                    ref_prob_raw = gamma_p
+                else:
+                    valid = False
+                    break
+
+                sides_raw.append({
+                    "team": outcome,
+                    "canon": canonical_club(outcome),
+                    "token_id": tid,
+                    "ref_prob_raw": ref_prob_raw,
+                    **snap,
+                })
+
+            if not valid or len(sides_raw) != 2:
+                continue
+
+            prob_sum = sides_raw[0]["ref_prob_raw"] + sides_raw[1]["ref_prob_raw"]
+            if prob_sum <= 0:
+                continue
+
+            for s in sides_raw:
+                p_nv = round(s["ref_prob_raw"] / prob_sum, 4)
+                s["poly_novig"] = p_nv
+                s["poly_implied_odds"] = round(1.0 / max(p_nv, 0.01), 2)
+
+            matches.append({
+                "slug": slug,
+                "league": league_label,
+                "question": mkt.get("question", title),
+                "start_date": ev.get("startDate", ""),
+                "max_spread": round(max(sides_raw[0]["spread"], sides_raw[1]["spread"]), 2),
+                "sides": sides_raw,
+            })
+
+    return matches
+
+
+# ==========================================
+# FUSIÓN DE POLYMARKET + CASAS EUROPEAS (CONSENSO SIN VIG)
+# ==========================================
+def list_all_match_quotas(
+    client: ClobClient,
+    only_target_leagues: bool = True,
+    ev_min: float = DEFAULT_EV_MIN,
+    force_refresh_eu: bool = False,
+) -> list[dict]:
+    poly_matches = _fetch_polymarket_matches(client, only_target_leagues=only_target_leagues)
+    eu_payload = fetch_european_odds(force_refresh=force_refresh_eu)
+    eu_events = eu_payload.get("events", [])
+
+    eu_by_pair = {}
+    for eev in eu_events:
+        pair_key = frozenset([eev["home_canon"], eev["away_canon"]])
+        eu_by_pair[pair_key] = eev
+
+    matched_pairs = set()
+    unified = []
+
+    def _build_unified_match(
+        slug: str,
+        league: str,
+        question: str,
+        start_date: str,
+        team_a: str,
+        canon_a: str,
+        team_b: str,
+        canon_b: str,
+        poly_a: dict | None,
+        poly_b: dict | None,
+        eu_ev: dict | None,
+    ) -> dict:
+        sharp_probs_a = []
+        all_probs_a = []
+        sources_used = []
+
+        if poly_a and poly_b:
+            all_probs_a.append(poly_a["poly_novig"])
+            if max(poly_a["spread"], poly_b["spread"]) <= 0.08:
+                sharp_probs_a.append(poly_a["poly_novig"])
+            sources_used.append("Polymarket")
+
+        eu_books_a = []
+        eu_books_b = []
+
+        if eu_ev:
+            is_normal_order = (eu_ev["home_canon"] == canon_a)
+            for b_key, b_info in eu_ev["books"].items():
+                odds_a = b_info["home_odds"] if is_normal_order else b_info["away_odds"]
+                odds_b = b_info["away_odds"] if is_normal_order else b_info["home_odds"]
+                novig_a = b_info["home_novig"] if is_normal_order else b_info["away_novig"]
+
+                all_probs_a.append(novig_a)
+                if b_key in SHARP_BOOK_KEYS:
+                    sharp_probs_a.append(novig_a)
+                if b_info["title"] not in sources_used:
+                    sources_used.append(b_info["title"])
+
+                eu_books_a.append({"key": b_key, "title": b_info["title"], "odds": odds_a, "novig": novig_a})
+                eu_books_b.append({"key": b_key, "title": b_info["title"], "odds": odds_b, "novig": round(1.0 - novig_a, 4)})
+
+        pool_a = sharp_probs_a if sharp_probs_a else all_probs_a
+        p_a = round(float(median(pool_a)), 4)
+        p_b = round(1.0 - p_a, 4)
+
+        pricing_a = calc_bet365_pricing(p_a, ev_min=ev_min)
+        pricing_b = calc_bet365_pricing(p_b, ev_min=ev_min)
+
+        eu_books_a.sort(key=lambda x: (-x["odds"], x["title"]))
+        eu_books_b.sort(key=lambda x: (-x["odds"], x["title"]))
+
+        def _pack_side(team, canon, poly_s, pricing, eu_list):
+            pinnacle_odds = next((b["odds"] for b in eu_list if b["key"] == "pinnacle"), None)
+            best_eu = eu_list[0] if eu_list else None
+            return {
+                "team": team,
+                "canon": canon,
+                "token_id": poly_s["token_id"] if poly_s else None,
+                "poly_implied_odds": poly_s["poly_implied_odds"] if poly_s else None,
+                "poly_spread": poly_s["spread"] if poly_s else None,
+                "pinnacle_odds": pinnacle_odds,
+                "best_eu": best_eu,
+                "eu_books": eu_list,
+                **pricing,
+            }
+
+        return {
+            "slug": slug,
+            "league": league,
+            "question": question,
+            "start_date": start_date,
+            "sources": sources_used,
+            "has_poly": poly_a is not None,
+            "has_eu": eu_ev is not None,
+            "eu_remaining_credits": eu_payload.get("remaining"),
+            "eu_from_cache": eu_payload.get("from_cache", False),
+            "home": _pack_side(team_a, canon_a, poly_a, pricing_a, eu_books_a),
+            "away": _pack_side(team_b, canon_b, poly_b, pricing_b, eu_books_b),
+        }
+
+    for pm in poly_matches:
+        s0, s1 = pm["sides"]
+        pair_key = frozenset([s0["canon"], s1["canon"]])
+        eu_ev = eu_by_pair.get(pair_key)
+        if eu_ev:
+            matched_pairs.add(pair_key)
+
+        unified.append(
+            _build_unified_match(
+                slug=pm["slug"],
+                league=pm["league"],
+                question=pm["question"],
+                start_date=pm["start_date"],
+                team_a=s0["team"],
+                canon_a=s0["canon"],
+                team_b=s1["team"],
+                canon_b=s1["canon"],
+                poly_a=s0,
+                poly_b=s1,
+                eu_ev=eu_ev,
+            )
+        )
+
+    for pair_key, eu_ev in eu_by_pair.items():
+        if pair_key in matched_pairs:
+            continue
+        slug_gen = f"eu-{eu_ev['home_canon'].replace(' ', '-')}-vs-{eu_ev['away_canon'].replace(' ', '-')}"
+        unified.append(
+            _build_unified_match(
+                slug=slug_gen,
+                league=eu_ev["league"],
+                question=f"{eu_ev['home_team']} vs. {eu_ev['away_team']}",
+                start_date=eu_ev.get("commence_time", ""),
+                team_a=eu_ev["home_team"],
+                canon_a=eu_ev["home_canon"],
+                team_b=eu_ev["away_team"],
+                canon_b=eu_ev["away_canon"],
+                poly_a=None,
+                poly_b=None,
+                eu_ev=eu_ev,
+            )
+        )
+
+    unified.sort(key=lambda x: (x["league"], x.get("start_date") or ""))
+    return unified

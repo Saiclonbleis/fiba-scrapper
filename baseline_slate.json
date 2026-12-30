@@ -1,0 +1,167 @@
+[
+  {
+    "match_id": "eu-hapoel-tel-aviv-vs-maccabi-tel-aviv",
+    "league": "Euroliga",
+    "home": "Hapoel Tel Aviv",
+    "away": "Maccabi Tel Aviv",
+    "home_fair_prob": 0.9626,
+    "sources": [
+      "Marathon",
+      "Winamax (DE)",
+      "Winamax (FR)",
+      "Unibet (FR)",
+      "Betfair",
+      "Unibet (SE)",
+      "PMU (FR)",
+      "Unibet (NL)",
+      "Betsson",
+      "Nordic Bet",
+      "Coolbet",
+      "Matchbook",
+      "MyBookie.ag"
+    ]
+  },
+  {
+    "match_id": "eu-baskonia-vs-valencia-basket",
+    "league": "Euroliga",
+    "home": "Saski Baskonia",
+    "away": "Valencia Basket",
+    "home_fair_prob": 0.0521,
+    "sources": [
+      "Winamax (DE)",
+      "WilliamHill",
+      "Unibet (FR)",
+      "888sport",
+      "Betfair",
+      "Coolbet",
+      "Pinnacle"
+    ]
+  },
+  {
+    "match_id": "eu-partizan-vs-zalgiris",
+    "league": "Euroliga",
+    "home": "KK Partizan NIS",
+    "away": "Žalgiris",
+    "home_fair_prob": 0.9344,
+    "sources": [
+      "Winamax (DE)",
+      "Pinnacle"
+    ]
+  },
+  {
+    "match_id": "eu-real-madrid-vs-dubai-basketball",
+    "league": "Euroliga",
+    "home": "Real Madrid",
+    "away": "Dubai Basketball",
+    "home_fair_prob": 0.0699,
+    "sources": [
+      "Winamax (DE)",
+      "888sport",
+      "WilliamHill",
+      "Unibet (FR)",
+      "Betfair",
+      "Unibet (SE)",
+      "Unibet (NL)",
+      "Coolbet",
+      "Pinnacle",
+      "Matchbook",
+      "MyBookie.ag"
+    ]
+  },
+  {
+    "match_id": "eu-anadolu-efes-vs-barcelona",
+    "league": "Euroliga",
+    "home": "Anadolu Efes",
+    "away": "FC Barcelona Bàsquet",
+    "home_fair_prob": 0.8624,
+    "sources": [
+      "Winamax (DE)",
+      "Betfair",
+      "Pinnacle"
+    ]
+  },
+  {
+    "match_id": "eu-asvel-vs-olympiacos",
+    "league": "Euroliga",
+    "home": "ASVEL Lyon Villeurbanne",
+    "away": "Olympiacos",
+    "home_fair_prob": 0.0374,
+    "sources": [
+      "Matchbook"
+    ]
+  },
+  {
+    "match_id": "eu-bayern-munich-vs-besiktas",
+    "league": "Euroliga",
+    "home": "FC Bayern München",
+    "away": "Beşiktaş J.K.",
+    "home_fair_prob": 0.8852,
+    "sources": [
+      "Unibet (FR)",
+      "888sport",
+      "Unibet (SE)",
+      "Marathon",
+      "Unibet (NL)",
+      "WilliamHill",
+      "Winamax (FR)",
+      "Winamax (DE)",
+      "Betsson",
+      "Nordic Bet",
+      "Betfair",
+      "Coolbet",
+      "Pinnacle",
+      "Matchbook",
+      "MyBookie.ag"
+    ]
+  },
+  {
+    "match_id": "eu-virtus-bologna-vs-olimpia-milano",
+    "league": "Euroliga",
+    "home": "Virtus Segafredo Bologna",
+    "away": "Pallacanestro Olimpia Milano",
+    "home_fair_prob": 0.274,
+    "sources": [
+      "Unibet (SE)",
+      "PMU (FR)",
+      "Marathon",
+      "Unibet (NL)",
+      "WilliamHill",
+      "888sport",
+      "Unibet (FR)",
+      "Winamax (FR)",
+      "Winamax (DE)",
+      "Betsson",
+      "Nordic Bet",
+      "Betfair",
+      "Coolbet",
+      "Pinnacle",
+      "Matchbook",
+      "MyBookie.ag"
+    ]
+  },
+  {
+    "match_id": "eu-paris-basketball-vs-crvena-zvezda",
+    "league": "Euroliga",
+    "home": "Paris Basketball",
+    "away": "KK Crvena zvezda",
+    "home_fair_prob": 0.2883,
+    "sources": [
+      "Unibet (SE)",
+      "PMU (FR)",
+      "Marathon",
+      "Unibet (NL)",
+      "Unibet (FR)",
+      "WilliamHill",
+      "888sport",
+      "Winamax (FR)",
+      "Winamax (DE)",
+      "Betsson",
+      "Nordic Bet",
+      "Betfair",
+      "Coolbet",
+      "Pinnacle",
+      "Matchbook",
+      "MyBookie.ag"
+    ]
+  }
+]

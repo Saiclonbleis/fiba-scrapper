@@ -1,0 +1,257 @@
+{
+  "Real Madrid": {
+    "Facundo Campazzo": 3.4,
+    "Theo Maledon": 3.1,
+    "Gabriel Deck": 2.5,
+    "Chuma Okeke": 2.5,
+    "Andres Feliz": 2.2,
+    "Mikael Jantunen": 2.1
+  },
+  "Barcelona": {
+    "Kevin Punter": 3.2,
+    "Juan Nunez": 2.6,
+    "Joel Parra": 2.4,
+    "Dario Brizuela": 2.3,
+    "Killian Hayes": 2.4,
+    "Olivier Nkamhoua": 2.2
+  },
+  "Baskonia": {
+    "Chris Duarte": 2.9,
+    "Rolands Smits": 2.7,
+    "Matteo Spagnolo": 2.5,
+    "Kobi Simmons": 2.4,
+    "Damion Baugh": 2.3
+  },
+  "Olympiacos": {
+    "Codi Miller-McIntyre": 3.0,
+    "Jordan Loyd": 2.8,
+    "Jean Montero": 2.8,
+    "Tyler Dorsey": 2.5,
+    "Tyson Ward": 2.4,
+    "Kostas Papanikolaou": 2.1
+  },
+  "Panathinaikos": {
+    "Kendrick Nunn": 3.6,
+    "Mathias Lessort": 3.3,
+    "Sylvain Francisco": 3.0,
+    "Kostas Sloukas": 2.6,
+    "Jerian Grant": 2.3,
+    "Moustapha Fall": 2.3
+  },
+  "Fenerbahce": {
+    "Shane Larkin": 3.4,
+    "Wade Baldwin": 3.2,
+    "Talen Horton-Tucker": 2.9,
+    "Trent Forrest": 2.5,
+    "Dwight Powell": 2.4,
+    "Marcus Bingham": 2.2
+  },
+  "Anadolu Efes": {
+    "Mike James": 3.5,
+    "Isaia Cordinier": 2.8,
+    "PJ Dozier": 2.6,
+    "Matthew Strazel": 2.4,
+    "Cameron Payne": 2.4,
+    "Santi Yusta": 2.1
+  },
+  "Paris Basketball": {
+    "Nadir Hifi": 3.0,
+    "Frank Ntilikina": 2.5,
+    "Rodrigue Beaubois": 2.4,
+    "Tyson Etienne": 2.3,
+    "Alize Johnson": 2.2
+  },
+  "ASVEL": {
+    "Patty Mills": 2.7,
+    "TyTy Washington": 2.6,
+    "Tremont Waters": 2.5,
+    "Juhann Begarin": 2.3,
+    "Jae Crowder": 2.2,
+    "Nathan Sestina": 2.1
+  },
+  "Maccabi Tel Aviv": {
+    "Iffe Lundberg": 2.9,
+    "Bonzie Colson": 2.8,
+    "Yam Madar": 2.6,
+    "Kamar Baldwin": 2.5,
+    "Keaton Wallace": 2.4,
+    "O'Shae Brissett": 2.4
+  },
+  "Partizan": {
+    "Carlik Jones": 3.2,
+    "Luca Vildoza": 2.6,
+    "Alessandro Pajola": 2.4,
+    "Kyle Allman": 2.4,
+    "Lamar Stevens": 2.3,
+    "Vanja Marinkovic": 2.1
+  },
+  "Crvena Zvezda": {
+    "Chima Moneke": 3.2,
+    "Semi Ojeleye": 2.9,
+    "Chris Jones": 2.8,
+    "Nick Weiler-Babb": 2.5,
+    "Tyson Carter": 2.4,
+    "David Kramer": 2.1
+  },
+  "Virtus Bologna": {
+    "Trent Frazier": 2.8,
+    "Wendell Moore": 2.6,
+    "Kessler Edwards": 2.5,
+    "Derrick Alston": 2.4,
+    "Daniel Hackett": 2.1
+  },
+  "Olimpia Milano": {
+    "Devin Booker": 2.9,
+    "Marko Guduric": 2.6,
+    "Darius Thompson": 2.6,
+    "Devon Hall": 2.4,
+    "Moses Wright": 2.4,
+    "Leandro Bolmaro": 2.2
+  },
+  "Zalgiris": {
+    "Carsen Edwards": 3.2,
+    "Jonas Valanciunas": 3.2,
+    "Nigel Williams-Goss": 2.7,
+    "Sterling Brown": 2.6,
+    "Keenan Evans": 2.6,
+    "Maodo Lo": 2.2
+  },
+  "Bayern Munich": {
+    "Rokas Jokubaitis": 2.9,
+    "Duane Washington": 2.8,
+    "Justinian Jessup": 2.5,
+    "Andreas Obst": 2.4,
+    "Vladimir Lucic": 2.3,
+    "Justus Hollatz": 2.1
+  },
+  "Dubai Basketball": {
+    "Mfiondu Kabengele": 3.1,
+    "Filip Petrusev": 3.0,
+    "Elie Okobo": 2.8,
+    "McKinley Wright": 2.7,
+    "Thomas Walkup": 2.4,
+    "Klemen Prepelic": 2.3
+  },
+  "Valencia Basket": {
+    "TJ Shorts": 3.5,
+    "Nikola Mirotic": 3.3,
+    "Dylan Osetkowski": 2.5,
+    "Armoni Brooks": 2.4,
+    "Omari Moore": 2.3,
+    "Nate Reuvers": 2.2
+  },
+  "Hapoel Tel Aviv": {
+    "Vasilije Micic": 3.5,
+    "Elijah Bryant": 2.9,
+    "Zach LeDay": 2.9,
+    "Antonio Blakeney": 2.7,
+    "Tomas Satoransky": 2.5,
+    "Jared Butler": 2.4
+  },
+  "Besiktas": {
+    "Lonnie Walker": 3.0,
+    "Devon Dotson": 2.8,
+    "David DeJulius": 2.5,
+    "Jaylen Nowell": 2.5,
+    "Eugene Omoruyi": 2.3
+  },
+  "Hapoel Jerusalem": {
+    "Kenneth Lofton": 3.3,
+    "Jared Harper": 3.2,
+    "Shake Milton": 2.8,
+    "Jaleen Smith": 2.6,
+    "Devontae Cacok": 2.5,
+    "Lorenzo Brown": 2.3
+  },
+  "Bahcesehir": {
+    "Axel Bouteille": 2.6,
+    "Tai Odiase": 2.5,
+    "Mateusz Ponitka": 2.4,
+    "Sehmus Hazer": 2.1
+  },
+  "Buducnost": {
+    "Rasheed Sulaimon": 2.7,
+    "Kenan Kamenjas": 2.6,
+    "Yogi Ferrell": 2.4,
+    "Juwan Morgan": 2.2
+  },
+  "Cedevita Olimpija": {
+    "Rihards Lomazs": 2.7,
+    "Anthony Cowan": 2.6,
+    "Matt Hurt": 2.4,
+    "Noah Kirkwood": 2.2,
+    "Jordan Gainey": 2.1
+  },
+  "Turk Telekom": {
+    "Jerrick Harding": 3.0,
+    "Ismael Bako": 2.6,
+    "Dogus Ozdemiroglu": 2.4,
+    "Kristeon Bankston": 2.2
+  },
+  "Ulm": {
+    "Jaylen Sims": 2.7,
+    "Michael Rataj": 2.6,
+    "Simisola Shittu": 2.4,
+    "Armel Traore": 2.3,
+    "Ibi Watson-Boye": 2.2
+  },
+  "BC Roma": {
+    "Niccolo Mannion": 3.1,
+    "Kelly Olynyk": 2.8,
+    "Gerald Ayayi": 2.5,
+    "Marko Simonovic": 2.4,
+    "Arturs Strautins": 2.1
+  },
+  "Napoli": {
+    "Marco Spissu": 2.6,
+    "Markel Brown": 2.4
+  },
+  "Trento": {
+    "Jordan Ford": 2.7,
+    "Myles Cale": 2.3,
+    "Quinn Ellis": 2.2
+  },
+  "Venezia": {
+    "Tyler Ennis": 2.6,
+    "Rayjon Tucker": 2.5,
+    "Jordan Parks": 2.2,
+    "Amedeo Tessitori": 2.1
+  },
+  "Gran Canaria": {
+    "Caleb Homesley": 2.8,
+    "Nicolas Brussino": 2.5,
+    "Andrew Albicy": 2.2,
+    "Mike Tobey": 2.2
+  },
+  "Joventut Badalona": {
+    "Ante Tomic": 2.9,
+    "Kassius Robertson": 2.5,
+    "Sam Dekker": 2.4,
+    "Artem Pustovyi": 2.1
+  },
+  "Cluj-Napoca": {
+    "Zavier Simpson": 2.9,
+    "Adam Mokoka": 2.4,
+    "Zach Hankins": 2.3,
+    "Karel Guzman": 2.1
+  },
+  "PAOK": {
+    "Frank Bartley": 2.8,
+    "Shavar Reynolds": 2.6,
+    "Rocky Kreuser": 2.3,
+    "Cedric Henderson": 2.2
+  },
+  "Derthona Basket": {
+    "Christian Vital": 2.8,
+    "Tommy Kuhse": 2.5,
+    "Ismael Kamagate": 2.4
+  },
+  "Rostock Seawolves": {
+    "Bryce Hamilton": 2.7,
+    "D'Shawn Schwartz": 2.4,
+    "Robin Amaize": 2.1
+  },
+  "Niners Chemnitz": {
+    "Phlandrous Fleming": 2.6
+  }
+}
