@@ -1,7 +1,8 @@
+import hashlib
 import html
 import json
-import hashlib
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -9,9 +10,9 @@ from typing import Literal
 import feedparser
 import requests
 from bs4 import BeautifulSoup
-from pydantic import BaseModel, Field
 from google import genai
 from google.genai import types
+from pydantic import BaseModel, Field
 
 # ==========================================
 # CONFIGURACIÓN
@@ -26,32 +27,54 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 FEEDS = [
-    {"name": "Eurohoops", "league": "Euroliga", "tier": 2, "url": "https://www.eurohoops.net/en/feed/"},
+    {"name": "Eurohoops_EL", "league": "Euroliga", "tier": 2, "url": "https://www.eurohoops.net/en/euroleague/feed/"},
+    {"name": "Eurohoops_EC", "league": "EuroCup", "tier": 2, "url": "https://www.eurohoops.net/en/eurocup/feed/"},
     {"name": "BasketNews", "league": "Euroliga", "tier": 2, "url": "https://basketnews.com/rss/"},
     {"name": "BasquetPlus", "league": "LNB", "tier": 2, "url": "https://www.basquetplus.com/rss.xml"},
     {"name": "WebBasketball", "league": "LNB", "tier": 2, "url": "https://www.webasketball.com.ar/feed/"},
 ]
 
 KEYWORDS = [
-    # Inglés (Euroliga)
+    # Inglés (Euroliga / EuroCup)
     "injury", "injured", "out", "doubtful", "questionable", "sidelined",
     "miss", "misses", "ruled out", "surgery", "ankle", "knee", "hamstring",
     "illness", "return", "returns", "available", "waived", "part ways",
-    # Español (LNB / Euroliga)
+    "game-time decision", "gtd", "indefinitely",
+    # Español (LNB / Euroliga / EuroCup)
     "lesión", "lesion", "lesionado", "baja", "desgarro", "esguince",
     "duda", "descartado", "operado", "cirugía", "corte", "cortado",
     "desvinculado", "recambio", "temporal", "no viaja", "sanción",
-    "suspendido", "vuelve", "regresa", "alta médica"
+    "suspendido", "vuelve", "regresa", "alta médica",
 ]
+
+NBA_NOISE_TERMS = (
+    "nba", "wnba", "g-league", "gleague", "ncaa", "ncaab",
+    "lakers", "warriors", "knicks", "bulls", "nuggets", "pelicans",
+    "celtics", "spurs", "grizzlies", "mavericks", "clippers", "bucks",
+    "sixers", "76ers", "raptors", "rockets", "thunder", "timberwolves",
+    "cavaliers", "pacers", "hornets", "wizards", "pistons", "blazers",
+    "suns", "heat", "magic", "hawks", "nets", "jazz", "kings",
+    "lebron", "bronny", "stephen curry", "demar derozan", "josh hart",
+    "karl-anthony towns", "victor wembanyama", "luka doncic", "nikola jokic",
+)
+
+KEYWORD_REGEX = re.compile(
+    r"\b(?:" + "|".join(re.escape(k) for k in KEYWORDS) + r")\b",
+    flags=re.IGNORECASE,
+)
+NBA_NOISE_REGEX = re.compile(
+    r"\b(?:" + "|".join(re.escape(t) for t in NBA_NOISE_TERMS) + r")\b",
+    flags=re.IGNORECASE,
+)
 
 # ==========================================
 # ESQUEMA JSON ESTRICTO (PYDANTIC)
 # ==========================================
 class InjuryAlert(BaseModel):
     es_relevante: bool = Field(description="True si reporta una baja, duda, corte, recambio o regreso de un jugador.")
-    liga: Literal["Euroliga", "LNB", "Otra"]
-    equipo: str = Field(description="Nombre del equipo afectado.")
-    jugador: str = Field(description="Nombre del jugador afectado (o 'Varios' si hay más de uno).")
+    liga: Literal["Euroliga", "EuroCup", "LNB", "Otra"]
+    equipo: str = Field(description="Nombre oficial actual (temporada 2026-27) del equipo afectado.")
+    jugador: str = Field(description="Nombre del jugador afectado (o nombres separados por coma si son del mismo equipo).")
     tipo_novedad: Literal["lesion", "corte_extranjero", "recambio_temporal", "sancion", "regreso", "otro"]
     probabilidad_ausencia: int = Field(
         description="100 si está confirmado afuera/cortado, 75 si es Doubtful/muy difícil, 50 si es Questionable/duda, 0 si regresa."
@@ -60,6 +83,14 @@ class InjuryAlert(BaseModel):
         description="1 si cita parte médico oficial o comunicado del club, 2 si es medio especializado, 3 si es rumor."
     )
     resumen_corto: str = Field(description="Resumen de 1 línea en español con el dato clave para pricing.")
+
+
+class InjuryReportBatch(BaseModel):
+    alertas: list[InjuryAlert] = Field(
+        default_factory=list,
+        description="Lista de alertas relevantes detectadas en la nota (una por equipo afectado). Vacía si no hay novedades relevantes.",
+    )
+
 
 # ==========================================
 # NOTIFICACIÓN POR TELEGRAM
@@ -71,7 +102,11 @@ def send_telegram_alert(record: dict) -> None:
 
     prob = record["probabilidad_ausencia"]
     tier = record["tier_fuente"]
-    badge = "🔴 OUT 100%" if prob >= 90 else ("🟠 DOUBTFUL 75%" if prob >= 70 else ("🟡 DUDA 50%" if prob > 0 else "🟢 REGRESO"))
+    badge = (
+        "🔴 OUT 100%"
+        if prob >= 90
+        else ("🟠 DOUBTFUL 75%" if prob >= 70 else ("🟡 DUDA 50%" if prob > 0 else "🟢 REGRESO"))
+    )
     tier_label = {1: "Tier 1 (Oficial)", 2: "Tier 2 (Medio)", 3: "Tier 3 (Rumor)"}.get(tier, f"Tier {tier}")
 
     msg = (
@@ -96,6 +131,7 @@ def send_telegram_alert(record: dict) -> None:
     except Exception as e:
         print(f"[ERROR Telegram] {e}")
 
+
 # ==========================================
 # FUNCIONES AUXILIARES
 # ==========================================
@@ -104,23 +140,30 @@ def load_seen() -> list[str]:
         return json.loads(SEEN_FILE.read_text(encoding="utf-8"))
     return []
 
+
 def save_seen(seen_list: list[str]) -> None:
     SEEN_FILE.write_text(json.dumps(seen_list[-MAX_SEEN_ITEMS:], indent=2), encoding="utf-8")
 
-def matches_keywords(text: str) -> bool:
-    text_lower = text.lower()
-    return any(kw in text_lower for kw in KEYWORDS)
 
-def fetch_article_snippet(url: str, max_chars: int = 1200) -> str:
+def is_nba_noise(text: str) -> bool:
+    return bool(NBA_NOISE_REGEX.search(text or ""))
+
+
+def matches_keywords(text: str) -> bool:
+    return bool(KEYWORD_REGEX.search(text or ""))
+
+
+def fetch_article_snippet(url: str, max_chars: int = 2500) -> str:
     try:
-        resp = requests.get(url, timeout=8, headers={"User-Agent": "Mozilla/5.0"})
+        resp = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
         resp.raise_for_status()
         soup = BeautifulSoup(resp.text, "html.parser")
-        paragraphs = [p.get_text(" ", strip=True) for p in soup.find_all("p")]
-        body = " ".join(p for p in paragraphs if len(p) > 40)
+        blocks = [el.get_text(" ", strip=True) for el in soup.find_all(["p", "li"])]
+        body = "\n".join(b for b in blocks if len(b) > 25)
         return body[:max_chars]
     except Exception:
         return ""
+
 
 def classify_with_gemini(
     client: genai.Client,
@@ -129,10 +172,10 @@ def classify_with_gemini(
     body: str,
     default_league: str,
     default_tier: int,
-) -> InjuryAlert:
+) -> list[InjuryAlert]:
     prompt = f"""
-Sos un analista cuantitativo de básquet FIBA (Euroliga y Liga Nacional Argentina).
-Analizá la siguiente noticia y extraé si hay una novedad de disponibilidad de jugadores que impacte en apuestas.
+Sos un analista cuantitativo de básquet FIBA (Euroliga, EuroCup y Liga Nacional Argentina - LNB).
+Analizá la siguiente noticia y extraé todas las novedades de disponibilidad de jugadores que impacten en apuestas para la temporada 2026-27.
 
 Liga esperada por fuente: {default_league}
 Tier base de la fuente: {default_tier}
@@ -141,9 +184,12 @@ TÍTULO: {title}
 RESUMEN: {summary}
 CUERPO: {body}
 
-Reglas:
-- Si la nota es solo crónica de partido, rumor de mercado a futuro o entrevista sin bajas/regresos, marcá es_relevante = false.
-- Si menciona un comunicado oficial del club o Injury Report oficial de Euroliga/LNB, subí tier_fuente a 1.
+Reglas estrictas:
+- Si la nota trata sobre NBA, NCAA, ligas domésticas europeas (ACB, BSL, LBA, ABA League) o es solo crónica de partido, rumor de mercado a futuro o entrevista sin bajas/regresos confirmados, devolvé alertas = [].
+- Clasificá liga únicamente como "Euroliga", "EuroCup" o "LNB" según la competición del partido afectado (Beşiktaş, Dubai Basketball, Valencia Basket y Hapoel Tel Aviv juegan Euroliga 2026-27).
+- Asigná el equipo ACTUAL de la temporada 2026-27 según el contexto de la nota (por ejemplo: Devin Booker, Marko Gudurić y Leandro Bolmaro juegan en Olimpia Milano; Shane Larkin y Trent Forrest en Fenerbahçe; Mike James en Anadolu Efes; TJ Shorts y Nikola Mirotić en Valencia Basket; Carsen Edwards y Jonas Valančiūnas en Žalgiris; Vasilije Micić y Zach LeDay en Hapoel Tel Aviv).
+- Si la nota es un parte médico agrupado con varios equipos (ej. Injury Report diario), devolvé un ítem en 'alertas' por cada equipo afectado, agrupando en 'jugador' a los lesionados de ese mismo club.
+- Si menciona un comunicado oficial del club o Injury Report oficial de Euroliga/EuroCup/LNB, subí tier_fuente a 1.
 - Asigná probabilidad_ausencia: 100 (Out/descartado/cortado), 75 (Doubtful), 50 (Questionable/duda), 0 (regresa/alta).
 """
     response = client.models.generate_content(
@@ -151,15 +197,18 @@ Reglas:
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
-            response_schema=InjuryAlert,
+            response_schema=InjuryReportBatch,
             temperature=0.0,
         ),
     )
-    return InjuryAlert.model_validate_json(response.text)
+    batch = InjuryReportBatch.model_validate_json(response.text)
+    return [a for a in batch.alertas if a.es_relevante and a.liga in ("Euroliga", "EuroCup", "LNB")]
+
 
 def log_alert(record: dict) -> None:
     with ALERTS_LOG.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
 
 # ==========================================
 # EJECUCIÓN ÚNICA (PARA CRON / GITHUB ACTIONS)
@@ -180,19 +229,37 @@ def run_once() -> None:
             link = entry.get("link", "")
             title = entry.get("title", "")
             summary = BeautifulSoup(entry.get("summary", ""), "html.parser").get_text(" ", strip=True)
+            header_text = f"{title} {summary}"
 
-            uid = hashlib.md5((link or title).encode("utf-8")).hexdigest()
-            if uid in seen_set:
-                continue
-            seen_set.add(uid)
-            seen_list.append(uid)
-
-            if not matches_keywords(f"{title} {summary}"):
+            # 1. Descartar ruido NBA/NCAA antes de gastar requests o Gemini
+            if is_nba_noise(header_text):
                 continue
 
-            body = fetch_article_snippet(link)
+            is_daily_report = "injury report" in title.lower() or "parte médico" in title.lower()
+
+            if is_daily_report:
+                # Para partes diarios con URL fija, versionar por hash del contenido actualizado
+                if not matches_keywords(header_text):
+                    continue
+                body = fetch_article_snippet(link)
+                uid = hashlib.md5(f"{link}|{body[:1500]}".encode("utf-8")).hexdigest()
+                if uid in seen_set:
+                    continue
+                seen_set.add(uid)
+                seen_list.append(uid)
+            else:
+                uid = hashlib.md5((link or title).encode("utf-8")).hexdigest()
+                if uid in seen_set:
+                    continue
+                seen_set.add(uid)
+                seen_list.append(uid)
+
+                if not matches_keywords(header_text):
+                    continue
+                body = fetch_article_snippet(link)
+
             try:
-                alert = classify_with_gemini(
+                alerts = classify_with_gemini(
                     client=client,
                     title=title,
                     summary=summary,
@@ -204,7 +271,7 @@ def run_once() -> None:
                 print(f"[ERROR Gemini] {title}: {e}")
                 continue
 
-            if alert.es_relevante and alert.liga in ("Euroliga", "LNB"):
+            for alert in alerts:
                 record = {
                     "captured_at_utc": now_iso,
                     "source": feed_cfg["name"],
@@ -219,6 +286,7 @@ def run_once() -> None:
 
     save_seen(seen_list)
     print(f"[{now_iso}] Escaneo finalizado. Alertas nuevas: {new_alerts}")
+
 
 if __name__ == "__main__":
     run_once()
